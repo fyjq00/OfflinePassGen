@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>密盾 · 离线密码与保险箱</title>
+<style>
+  :root {
+    --bg: #0b1220;
+    --surface: #131d30;
+    --surface-2: #1e293b;
+    --border: #2c3b52;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --primary: #38bdf8;
+    --primary-text: #062033;
+    --green: #34d399;
+    --amber: #f59e0b;
+    --red: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+  }
+  aside {
+    width: 210px;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    padding: 18px 12px;
+    gap: 6px;
+  }
+  .brand {
+    font-size: 17px;
+    font-weight: 700;
+    padding: 6px 10px 14px;
+    color: var(--primary);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .nav-btn {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 11px 12px;
+    border-radius: 10px;
+    text-align: left;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .nav-btn:hover { background: var(--surface-2); color: var(--text); }
+  .nav-btn.active { background: rgba(56, 189, 248, 0.16); color: var(--primary); }
+  .badge {
+    background: var(--surface-2);
+    color: var(--text);
+    border-radius: 99px;
+    padding: 1px 8px;
+    font-size: 11px;
+  }
+  .spacer { flex: 1; }
+  .quit-btn {
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    padding: 9px 12px;
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .quit-btn:hover { border-color: var(--red); color: var(--red); }
+
+  main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  #clip-banner {
+    display: none;
+    background: #451a03;
+    color: #fef3c7;
+    padding: 9px 20px;
+    font-size: 13px;
+    font-weight: 600;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid #92400e;
+  }
+  #clip-banner.show { display: flex; }
+  .content { flex: 1; overflow-y: auto; padding: 22px 26px; max-width: 860px; width: 100%; }
+  h2 { margin: 0 0 14px; font-size: 20px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px 18px;
+    margin-bottom: 14px;
+  }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .between { justify-content: space-between; }
+  .seg-bar {
+    display: flex;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 4px;
+    gap: 4px;
+    margin-bottom: 14px;
+  }
+  .seg-btn {
+    flex: 1;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 9px 12px;
+    border-radius: 9px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .seg-btn.active { background: rgba(56, 189, 248, 0.18); color: var(--primary); }
+  .pwd-box {
+    background: var(--surface-2);
+    border-radius: 12px;
+    padding: 14px 16px;
+    font-family: Consolas, "Cascadia Code", monospace;
+    font-size: 20px;
+    word-break: break-all;
+    line-height: 1.5;
+    margin: 10px 0;
+  }
+  .ch-digit { color: var(--primary); font-weight: 700; }
+  .ch-sym { color: var(--amber); font-weight: 700; }
+  .btn {
+    border: none;
+    border-radius: 10px;
+    padding: 9px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    background: var(--primary);
+    color: var(--primary-text);
+  }
+  .btn:hover { opacity: 0.92; }
+  .btn.amber { background: var(--amber); color: #2d1600; }
+  .btn.secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+  .btn.danger { background: rgba(248, 113, 113, 0.16); color: var(--red); }
+  .btn.full { width: 100%; padding: 12px; font-size: 15px; }
+  .chip {
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    padding: 6px 12px;
+    border-radius: 9px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .chip.on { background: rgba(56, 189, 248, 0.16); border-color: var(--primary); color: var(--primary); font-weight: 600; }
+  input[type="text"], input[type="password"] {
+    width: 100%;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 14px;
+    outline: none;
+  }
+  input[type="text"]:focus, input[type="password"]:focus { border-color: var(--primary); }
+  input[type="range"] { width: 100%; accent-color: var(--primary); }
+  .switch { position: relative; width: 44px; height: 24px; display: inline-block; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute; inset: 0;
+    background: var(--surface-2);
+    border-radius: 99px;
+    cursor: pointer;
+    transition: 0.2s;
+  }
+  .slider:before {
+    content: "";
+    position: absolute;
+    height: 18px; width: 18px;
+    left: 3px; top: 3px;
+    background: white;
+    border-radius: 50%;
+    transition: 0.2s;
+  }
+  .switch input:checked + .slider { background: var(--primary); }
+  .switch input:checked + .slider:before { transform: translateX(20px); }
+  .pill { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; }
+  .pill.saved { background: rgba(52, 211, 153, 0.18); color: var(--green); }
+  .pill.temp { background: rgba(245, 158, 11, 0.2); color: var(--amber); }
+  .bar-bg { height: 5px; background: var(--surface-2); border-radius: 99px; overflow: hidden; margin: 6px 0 12px; }
+  .bar-fill { height: 100%; background: var(--green); transition: width 0.2s; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .list-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 13px 15px;
+    margin-bottom: 10px;
+  }
+  .file-name { font-weight: 600; font-size: 14px; word-break: break-all; margin-bottom: 3px; }
+  .divider { height: 1px; background: var(--border); opacity: 0.5; margin: 10px 0; }
+  .dropzone {
+    border: 2px dashed var(--border);
+    border-radius: 14px;
+    padding: 18px;
+    text-align: center;
+    color: var(--muted);
+    margin-bottom: 12px;
+    cursor: pointer;
+    transition: 0.15s;
+  }
+  .dropzone.drag { border-color: var(--primary); background: rgba(56, 189, 248, 0.08); color: var(--primary); }
+  .peer-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); display: inline-block; }
+  #toast {
+    position: fixed; bottom: 20px; right: 24px;
+    background: var(--surface-2); color: var(--text);
+    border: 1px solid var(--border);
+    padding: 10px 16px; border-radius: 10px;
+    font-size: 13px; display: none; z-index: 99;
+  }
+  dialog {
+    background: var(--surface); color: var(--text);
+    border: 1px solid var(--border); border-radius: 16px;
+    padding: 18px; max-width: 560px; width: 90vw;
+  }
+  dialog::backdrop { background: rgba(0, 0, 0, 0.65); }
+  pre.preview-text {
+    background: var(--bg); padding: 12px; border-radius: 10px;
+    max-height: 420px; overflow: auto; font-size: 12px; white-space: pre-wrap;
+  }
+  img.preview-img { max-width: 100%; max-height: 460px; display: block; margin: 0 auto; border-radius: 10px; }
+</style>
+</head>
+<body>
+  <aside>
+    <div class="brand">🛡 密盾 · Windows</div>
+    <button class="nav-btn active" data-tab="gen">密码生成</button>
+    <button class="nav-btn" data-tab="vault">加密保险箱 <span class="badge" id="badge-vault">0</span></button>
+    <button class="nav-btn" data-tab="sync">局域网同步 <span class="badge" id="badge-peer">0</span></button>
+    <div class="spacer"></div>
+    <button class="quit-btn" id="btn-quit">退出程序</button>
+  </aside>
+
+  <main>
+    <div id="clip-banner">
+      <span id="clip-banner-text">剪贴板 30 秒后清空</span>
+      <button class="btn secondary" id="btn-clear-clip">立即清空</button>
+    </div>
+
+    <div class="content">
+      <!-- Tab 1: Generator -->
+      <section id="tab-gen">
+        <h2>密码生成</h2>
+        <div class="card">
+          <div id="gen-empty" style="text-align:center; padding:18px 0; color:var(--muted);">点击下方按钮生成强密码</div>
+          <div id="gen-output" style="display:none;">
+            <div class="row between">
+              <span class="pill saved" id="gen-status-pill">已保存</span>
+              <div class="row">
+                <button class="btn secondary" id="btn-toggle-vis">隐藏</button>
+                <button class="btn secondary" id="btn-clear-screen">清屏</button>
+              </div>
+            </div>
+            <div class="pwd-box" id="gen-pwd-box"></div>
+            <div class="row between muted">
+              <span id="gen-strength-label">极强</span>
+              <span id="gen-entropy-label">20 位 · 131 bit</span>
+            </div>
+            <div class="bar-bg"><div class="bar-fill" id="gen-strength-bar" style="width:100%"></div></div>
+            <div class="row">
+              <button class="btn" id="btn-copy-current" style="flex:1">复制</button>
+              <button class="btn secondary" id="btn-save-toggle">撤销保存</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row between" style="margin-bottom:10px;">
+            <strong id="save-mode-title">自动保存</strong>
+            <label class="switch"><input type="checkbox" id="chk-auto-save" checked><span class="slider"></span></label>
+          </div>
+          <div id="note-wrap" style="margin-bottom:10px;">
+            <input type="text" id="input-note" maxlength="48" placeholder="备注（选填）" autocomplete="off" />
+          </div>
+          <button class="btn full" id="btn-generate">生成密码</button>
+        </div>
+
+        <div class="card">
+          <div class="row between" style="margin-bottom:6px;">
+            <strong>长度</strong>
+            <strong style="color:var(--primary)" id="len-label">20 位</strong>
+          </div>
+          <input type="range" id="range-len" min="8" max="64" value="20" />
+          <div class="row" style="margin:10px 0;">
+            <button class="chip len-preset" data-len="12">12</button>
+            <button class="chip len-preset" data-len="16">16</button>
+            <button class="chip len-preset on" data-len="20">20</button>
+            <button class="chip len-preset" data-len="24">24</button>
+            <button class="chip len-preset" data-len="32">32</button>
+          </div>
+          <div class="row" style="margin:12px 0;">
+            <button class="chip on" id="ch-upper">A-Z</button>
+            <button class="chip on" id="ch-lower">a-z</button>
+            <button class="chip on" id="ch-digit">0-9</button>
+            <button class="chip on" id="ch-sym">!@#</button>
+          </div>
+          <div class="row between">
+            <span>排除易混淆 (0, O, o, 1, l, I)</span>
+            <label class="switch"><input type="checkbox" id="chk-ambig"><span class="slider"></span></label>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 2: Unified Vault (Passwords + Files) -->
+      <section id="tab-vault" style="display:none;">
+        <div class="row between" style="margin-bottom:12px;">
+          <h2 style="margin:0;">加密保险箱</h2>
+          <div class="row">
+            <button class="btn danger" id="btn-clear-all" style="display:none;">清空密码</button>
+            <button class="btn" id="btn-vault-add">+ 添加密码</button>
+          </div>
+        </div>
+
+        <div class="seg-bar">
+          <button class="seg-btn active" id="seg-pwd">密码 (0)</button>
+          <button class="seg-btn" id="seg-file">文件 (0)</button>
+        </div>
+
+        <!-- Category 1: Passwords -->
+        <div id="vault-cat-pwd">
+          <div style="margin-bottom:12px;">
+            <input type="text" id="search-rec" placeholder="搜索密码备注" autocomplete="off" />
+          </div>
+          <div id="records-list"></div>
+        </div>
+
+        <!-- Category 2: Files -->
+        <div id="vault-cat-file" style="display:none;">
+          <input type="file" id="file-picker" multiple style="display:none;" />
+          <div class="dropzone" id="dropzone">拖拽文件到此处，或点击选择（AES-256-GCM 加密，单文件 ≤ 25 MB）</div>
+          <div style="margin-bottom:12px;">
+            <input type="text" id="search-file" placeholder="搜索文件" autocomplete="off" />
+          </div>
+          <div id="files-list"></div>
+        </div>
+      </section>
+
+      <!-- Tab 3: LAN P2P Sync & Settings -->
+      <section id="tab-sync" style="display:none;">
+        <h2>局域网同步与设置</h2>
+        <div class="card">
+          <div class="row between" style="margin-bottom:12px;">
+            <strong>局域网 P2P 自动同步</strong>
+            <label class="switch"><input type="checkbox" id="chk-sync"><span class="slider"></span></label>
+          </div>
+          <div style="margin-bottom:10px;">
+            <div class="muted" style="margin-bottom:4px;">本机名称</div>
+            <input type="text" id="input-dev-name" maxlength="24" />
+          </div>
+          <div style="margin-bottom:10px;">
+            <div class="muted" style="margin-bottom:4px;">同步口令（同局域网设备填相同口令）</div>
+            <div class="row">
+              <input type="password" id="input-sync-pass" maxlength="64" style="flex:1" autocomplete="off" />
+              <button class="btn secondary" id="btn-toggle-pass">显示</button>
+              <button class="btn secondary" id="btn-rand-pass">随机</button>
+            </div>
+          </div>
+          <div class="row" style="margin-bottom:10px;">
+            <button class="btn" id="btn-save-sync" style="flex:1">保存并启用</button>
+            <button class="btn secondary" id="btn-trigger-sync">立即同步</button>
+          </div>
+          <div id="sync-status-box" class="muted"></div>
+          <div id="peers-list" style="margin-top:8px;"></div>
+        </div>
+
+        <div class="card">
+          <strong style="display:block; margin-bottom:12px;">常规设置</strong>
+          <div class="row between" style="margin-bottom:12px;">
+            <span>启动默认自动保存</span>
+            <label class="switch"><input type="checkbox" id="set-default-save"><span class="slider"></span></label>
+          </div>
+          <div style="margin-bottom:12px;">
+            <div style="margin-bottom:6px;">剪贴板定时清空</div>
+            <div class="row" id="clip-timeout-chips">
+              <button class="chip" data-sec="15">15秒</button>
+              <button class="chip" data-sec="30">30秒</button>
+              <button class="chip" data-sec="60">60秒</button>
+              <button class="chip" data-sec="120">120秒</button>
+            </div>
+          </div>
+          <div class="row between" style="margin-bottom:12px;">
+            <span>退出时清空剪贴板</span>
+            <label class="switch"><input type="checkbox" id="set-clear-exit"><span class="slider"></span></label>
+          </div>
+          <div class="row between">
+            <span>默认隐藏密码（•••）</span>
+            <label class="switch"><input type="checkbox" id="set-mask-history"><span class="slider"></span></label>
+          </div>
+        </div>
+        <div class="muted" style="text-align:center;">AES-256-GCM + Windows DPAPI 本地加密 · 局域网端到端直连 · 零云端存储</div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Add / Edit Password Dialog -->
+  <dialog id="pwd-dialog">
+    <h3 id="pwd-dlg-title" style="margin:0 0 12px;">添加密码到保险箱</h3>
+    <div style="margin-bottom:10px;">
+      <div class="muted" style="margin-bottom:4px;">备注 / 名称</div>
+      <input type="text" id="dlg-pwd-label" maxlength="48" placeholder="如：Steam、Google 账号" autocomplete="off" />
+    </div>
+    <div style="margin-bottom:14px;">
+      <div class="muted" style="margin-bottom:4px;">密码</div>
+      <div class="row">
+        <input type="text" id="dlg-pwd-val" maxlength="128" style="flex:1; font-family:Consolas,monospace;" autocomplete="off" />
+        <button class="btn secondary" id="dlg-btn-rand">随机</button>
+      </div>
+    </div>
+    <div class="row" style="justify-content:flex-end;">
+      <button class="btn secondary" id="dlg-pwd-cancel">取消</button>
+      <button class="btn" id="dlg-pwd-save">保存</button>
+    </div>
+  </dialog>
+
+  <!-- File Preview Dialog -->
+  <dialog id="preview-dialog" style="max-width:720px;">
+    <div class="row between" style="margin-bottom:12px;">
+      <strong id="preview-title"></strong>
+      <button class="btn secondary" id="btn-close-preview">关闭</button>
+    </div>
+    <div id="preview-body"></div>
+  </dialog>
+
+  <div id="toast"></div>
+
+<script>
+const TOKEN = new URLSearchParams(location.search).get("token") || "";
+let state = { records: [], files: [], settings: {}, syncStatus: { peers: [] }, stateHash: "" };
+let vaultCategory = "pwd"; // "pwd" | "file"
+let editingPwdId = null;
+let currentGen = null;
+let currentVisible = true;
+let revealedIds = new Set();
+let config = { length: 20, includeUppercase: true, includeLowercase: true, includeDigits: true, includeSymbols: true, excludeAmbiguous: false };
+let configLoaded = false;
+
+async function api(path, opts = {}) {
+  const headers = Object.assign({ "X-Vault-Token": TOKEN }, opts.headers || {});
+  if (opts.body && !(opts.body instanceof FormData)) headers["Content-Type"] = "application/json";
+  const res = await fetch(path, Object.assign({}, opts, { headers }));
+  if (!res.ok) {
+    let msg = "请求失败";
+    try { const j = await res.json(); if (j.error) msg = j.error; } catch {}
+    throw new Error(msg);
+  }
+  return res.json();
+}
+
+let toastTimer;
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.style.display = "block";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.style.display = "none", 2400);
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+
+function renderColorPassword(pwd, visible) {
+  if (!visible) return `<span style="color:var(--muted);letter-spacing:2px;">${"•".repeat(Math.min(pwd.length, 24))}</span>`;
+  return [...pwd].map(ch => {
+    const safe = escapeHtml(ch);
+    if (/[0-9]/.test(ch)) return `<span class="ch-digit">${safe}</span>`;
+    if (/[a-zA-Z]/.test(ch)) return safe;
+    return `<span class="ch-sym">${safe}</span>`;
+  }).join("");
+}
+
+function formatSize(bytes) {
+  if (bytes < 1024) return bytes + " B";
+  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + " KB";
+  return (bytes / 1048576).toFixed(2) + " MB";
+}
+
+function formatTime(ms) {
+  const d = new Date(ms);
+  const pad = n => String(n).padStart(2, "0");
+  return `${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+// Main sidebar tabs
+document.querySelectorAll(".nav-btn").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    const tab = btn.dataset.tab;
+    ["gen","vault","sync"].forEach(t => {
+      document.getElementById("tab-" + t).style.display = t === tab ? "block" : "none";
+    });
+  };
+});
+
+// Vault inner category tabs
+function setVaultCategory(cat) {
+  vaultCategory = cat;
+  document.getElementById("seg-pwd").classList.toggle("active", cat === "pwd");
+  document.getElementById("seg-file").classList.toggle("active", cat === "file");
+  document.getElementById("vault-cat-pwd").style.display = cat === "pwd" ? "block" : "none";
+  document.getElementById("vault-cat-file").style.display = cat === "file" ? "block" : "none";
+  document.getElementById("btn-vault-add").textContent = cat === "pwd" ? "+ 添加密码" : "+ 存入文件";
+  document.getElementById("btn-clear-all").style.display = (cat === "pwd" && state.records.length > 0) ? "inline-block" : "none";
+}
+document.getElementById("seg-pwd").onclick = () => setVaultCategory("pwd");
+document.getElementById("seg-file").onclick = () => setVaultCategory("file");
+
+document.getElementById("btn-vault-add").onclick = () => {
+  if (vaultCategory === "pwd") {
+    editingPwdId = null;
+    document.getElementById("pwd-dlg-title").textContent = "添加密码到保险箱";
+    document.getElementById("dlg-pwd-label").value = "";
+    document.getElementById("dlg-pwd-val").value = "";
+    document.getElementById("pwd-dialog").showModal();
+  } else {
+    document.getElementById("file-picker").click();
+  }
+};
+
+document.getElementById("dlg-pwd-cancel").onclick = () => document.getElementById("pwd-dialog").close();
+document.getElementById("dlg-btn-rand").onclick = async () => {
+  try {
+    const res = await api("/api/generate", { method: "POST", body: JSON.stringify({ config, save: false, note: "" }) });
+    document.getElementById("dlg-pwd-val").value = res.record.password;
+  } catch (e) { toast(e.message); }
+};
+document.getElementById("dlg-pwd-save").onclick = async () => {
+  const label = document.getElementById("dlg-pwd-label").value.trim();
+  const password = document.getElementById("dlg-pwd-val").value;
+  if (!password) { toast("密码不能为空"); return; }
+  try {
+    if (editingPwdId) {
+      await api("/api/records/update", { method: "POST", body: JSON.stringify({ id: editingPwdId, label, password }) });
+      toast("已更新");
+    } else {
+      await api("/api/records/save", { method: "POST", body: JSON.stringify({ label, password }) });
+      toast("已存入保险箱");
+    }
+    document.getElementById("pwd-dialog").close();
+    await refreshState(true);
+  } catch (e) { toast(e.message); }
+};
+
+function renderCurrentGen() {
+  const empty = document.getElementById("gen-empty");
+  const out = document.getElementById("gen-output");
+  if (!currentGen) { empty.style.display = "block"; out.style.display = "none"; return; }
+  empty.style.display = "none"; out.style.display = "block";
+  const pill = document.getElementById("gen-status-pill");
+  pill.textContent = currentGen.saved ? "已保存" : "未保存";
+  pill.className = "pill " + (currentGen.saved ? "saved" : "temp");
+  document.getElementById("btn-save-toggle").textContent = currentGen.saved ? "撤销保存" : "手动保存";
+  document.getElementById("btn-toggle-vis").textContent = currentVisible ? "隐藏" : "显示";
+  document.getElementById("gen-pwd-box").innerHTML = renderColorPassword(currentGen.record.password, currentVisible);
+  document.getElementById("gen-strength-label").textContent = currentGen.strength.labelZh;
+  document.getElementById("gen-entropy-label").textContent = `${currentGen.record.length} 位 · ${Math.round(currentGen.strength.entropyBits)} bit`;
+  document.getElementById("gen-strength-bar").style.width = `${Math.round(currentGen.strength.score * 100)}%`;
+}
+
+function updateSaveModeUI() {
+  const on = document.getElementById("chk-auto-save").checked;
+  document.getElementById("save-mode-title").textContent = on ? "自动保存" : "临时生成（不保存）";
+  document.getElementById("note-wrap").style.display = on ? "block" : "none";
+  const btn = document.getElementById("btn-generate");
+  btn.textContent = on ? "生成密码" : "生成临时密码";
+  btn.className = on ? "btn full" : "btn full amber";
+}
+
+function syncConfigUI() {
+  document.getElementById("range-len").value = config.length;
+  document.getElementById("len-label").textContent = config.length + " 位";
+  document.querySelectorAll(".len-preset").forEach(b => b.classList.toggle("on", Number(b.dataset.len) === config.length));
+  document.getElementById("ch-upper").classList.toggle("on", config.includeUppercase);
+  document.getElementById("ch-lower").classList.toggle("on", config.includeLowercase);
+  document.getElementById("ch-digit").classList.toggle("on", config.includeDigits);
+  document.getElementById("ch-sym").classList.toggle("on", config.includeSymbols);
+  document.getElementById("chk-ambig").checked = config.excludeAmbiguous;
+}
+
+document.getElementById("chk-auto-save").onchange = updateSaveModeUI;
+document.getElementById("range-len").oninput = e => { config.length = Number(e.target.value); syncConfigUI(); };
+document.querySelectorAll(".len-preset").forEach(b => b.onclick = () => { config.length = Number(b.dataset.len); syncConfigUI(); });
+[["ch-upper","includeUppercase"],["ch-lower","includeLowercase"],["ch-digit","includeDigits"],["ch-sym","includeSymbols"]].forEach(([id, key]) => {
+  document.getElementById(id).onclick = () => {
+    const next = Object.assign({}, config, { [key]: !config[key] });
+    if (!next.includeUppercase && !next.includeLowercase && !next.includeDigits && !next.includeSymbols) {
+      toast("至少保留一种字符"); return;
+    }
+    config = next; syncConfigUI();
+  };
+});
+document.getElementById("chk-ambig").onchange = e => { config.excludeAmbiguous = e.target.checked; };
+
+document.getElementById("btn-generate").onclick = async () => {
+  const save = document.getElementById("chk-auto-save").checked;
+  const note = document.getElementById("input-note").value;
+  try {
+    const res = await api("/api/generate", { method: "POST", body: JSON.stringify({ config, save, note }) });
+    currentGen = res; currentVisible = true;
+    if (save) document.getElementById("input-note").value = "";
+    renderCurrentGen();
+    toast(save ? "已生成并保存" : "已生成（未保存）");
+    await refreshState(true);
+  } catch (e) { toast(e.message); }
+};
+
+document.getElementById("btn-toggle-vis").onclick = () => { currentVisible = !currentVisible; renderCurrentGen(); };
+document.getElementById("btn-clear-screen").onclick = () => { currentGen = null; renderCurrentGen(); };
+document.getElementById("btn-copy-current").onclick = () => { if (currentGen) copySecret(currentGen.record.password); };
+document.getElementById("btn-save-toggle").onclick = async () => {
+  if (!currentGen) return;
+  if (currentGen.saved) {
+    await api("/api/records/delete", { method: "POST", body: JSON.stringify({ id: currentGen.record.id }) });
+    currentGen.saved = false; toast("已撤销保存");
+  } else {
+    currentGen.record.label = document.getElementById("input-note").value.trim();
+    await api("/api/records/save", { method: "POST", body: JSON.stringify(currentGen.record) });
+    currentGen.saved = true; document.getElementById("input-note").value = ""; toast("已存入保险箱");
+  }
+  renderCurrentGen(); await refreshState(true);
+};
+
+async function copySecret(secret) {
+  try {
+    const res = await api("/api/clipboard/copy", { method: "POST", body: JSON.stringify({ secret }) });
+    toast(`已复制，${res.timeout}秒后自动清空`);
+    await refreshState(true);
+  } catch (e) { toast(e.message); }
+}
+document.getElementById("btn-clear-clip").onclick = async () => {
+  await api("/api/clipboard/clear", { method: "POST" });
+  toast("剪贴板已清空"); await refreshState(true);
+};
+
+function renderRecords() {
+  const q = document.getElementById("search-rec").value.trim().toLowerCase();
+  const list = state.records.filter(r => !q || (r.label || "").toLowerCase().includes(q) || (r.charsetSummary || "").toLowerCase().includes(q));
+  const root = document.getElementById("records-list");
+  if (!list.length) {
+    root.innerHTML = `<div class="muted" style="text-align:center; padding:36px 0;">暂无密码</div>`;
+    return;
+  }
+  const maskDefault = state.settings.maskPasswordsInHistory !== false;
+  root.innerHTML = list.map(r => {
+    const vis = maskDefault ? revealedIds.has(r.id) : !revealedIds.has(r.id);
+    return `<div class="list-item">
+      <div class="row between">
+        <div>
+          <strong>${escapeHtml(r.label || "未命名")}</strong>
+          <div class="muted">${formatTime(r.updatedAtMillis || r.createdAtMillis)} · ${r.length}位</div>
+        </div>
+        <div class="row">
+          <button class="btn secondary" onclick="toggleRecVis('${r.id}')">${vis ? "隐藏" : "显示"}</button>
+          <button class="btn secondary" onclick="editRec('${r.id}')">编辑</button>
+          <button class="btn" onclick="copyRec('${r.id}')">复制</button>
+          <button class="btn danger" onclick="delRec('${r.id}')">删除</button>
+        </div>
+      </div>
+      <div class="pwd-box" style="font-size:15px; padding:10px 12px; margin:8px 0 0;">${renderColorPassword(r.password, vis)}</div>
+    </div>`;
+  }).join("");
+}
+
+window.toggleRecVis = id => { if (revealedIds.has(id)) revealedIds.delete(id); else revealedIds.add(id); renderRecords(); };
+window.copyRec = id => { const r = state.records.find(x => x.id === id); if (r) copySecret(r.password); };
+window.editRec = id => {
+  const r = state.records.find(x => x.id === id);
+  if (!r) return;
+  editingPwdId = id;
+  document.getElementById("pwd-dlg-title").textContent = "编辑密码";
+  document.getElementById("dlg-pwd-label").value = r.label || "";
+  document.getElementById("dlg-pwd-val").value = r.password || "";
+  document.getElementById("pwd-dialog").showModal();
+};
+window.delRec = async id => { await api("/api/records/delete", { method: "POST", body: JSON.stringify({ id }) }); toast("已删除"); await refreshState(true); };
+document.getElementById("btn-clear-all").onclick = async () => {
+  if (!state.records.length || !confirm(`确定清空全部 ${state.records.length} 条密码？`)) return;
+  await api("/api/records/clear", { method: "POST" }); toast("已清空"); await refreshState(true);
+};
+document.getElementById("search-rec").oninput = renderRecords;
+
+// File Vault
+async function uploadFiles(fileList) {
+  for (const f of fileList) {
+    if (f.size > 25 * 1024 * 1024) { toast(`${f.name} 超过 25 MB`); continue; }
+    const fd = new FormData();
+    fd.append("file", f);
+    try { await api("/api/files/import", { method: "POST", body: fd }); toast(`已加密存入：${f.name}`); }
+    catch (e) { toast(e.message); }
+  }
+  await refreshState(true);
+}
+const picker = document.getElementById("file-picker");
+document.getElementById("dropzone").onclick = () => picker.click();
+picker.onchange = () => { if (picker.files.length) uploadFiles(picker.files); picker.value = ""; };
+const dz = document.getElementById("dropzone");
+dz.ondragover = e => { e.preventDefault(); dz.classList.add("drag"); };
+dz.ondragleave = () => dz.classList.remove("drag");
+dz.ondrop = e => { e.preventDefault(); dz.classList.remove("drag"); if (e.dataTransfer.files.length) uploadFiles(e.dataTransfer.files); };
+document.getElementById("search-file").oninput = renderFiles;
+
+function isImgFile(f) { return (f.mimeType || "").startsWith("image/") || /\.(png|jpe?g|webp|gif)$/i.test(f.name); }
+function isTxtFile(f) { return (f.mimeType || "").startsWith("text/") || f.mimeType === "application/json" || /\.(txt|md|json|csv|key|pem|log)$/i.test(f.name); }
+
+function renderFiles() {
+  const q = document.getElementById("search-file").value.trim().toLowerCase();
+  const list = state.files.filter(f => !q || f.name.toLowerCase().includes(q));
+  const root = document.getElementById("files-list");
+  if (!list.length) {
+    root.innerHTML = `<div class="muted" style="text-align:center; padding:34px 0;">暂无加密文件</div>`;
+    return;
+  }
+  root.innerHTML = list.map(f => {
+    const canPrev = isImgFile(f) || isTxtFile(f);
+    return `<div class="list-item">
+      <div class="file-name">${escapeHtml(f.name)}</div>
+      <div class="muted">${formatSize(f.sizeBytes)} · ${formatTime(f.updatedAtMillis)}</div>
+      <div class="divider"></div>
+      <div class="row" style="justify-content:flex-end;">
+        ${canPrev ? `<button class="btn secondary" onclick="previewFile('${f.id}')">预览</button>` : ""}
+        <button class="btn secondary" onclick="downloadFile('${f.id}')">导出</button>
+        <button class="btn secondary" onclick="renameFile('${f.id}')">改名</button>
+        <button class="btn danger" onclick="delFile('${f.id}')">删除</button>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+window.previewFile = async id => {
+  const f = state.files.find(x => x.id === id);
+  if (!f) return;
+  const dlg = document.getElementById("preview-dialog");
+  document.getElementById("preview-title").textContent = f.name;
+  const body = document.getElementById("preview-body");
+  const url = `/api/files/content?id=${encodeURIComponent(id)}&token=${encodeURIComponent(TOKEN)}`;
+  if (isImgFile(f)) body.innerHTML = `<img class="preview-img" src="${url}" />`;
+  else { const txt = await (await fetch(url)).text(); body.innerHTML = `<pre class="preview-text">${escapeHtml(txt.slice(0, 262144))}</pre>`; }
+  dlg.showModal();
+};
+document.getElementById("btn-close-preview").onclick = () => document.getElementById("preview-dialog").close();
+window.downloadFile = id => { location.href = `/api/files/content?id=${encodeURIComponent(id)}&download=1&token=${encodeURIComponent(TOKEN)}`; };
+window.renameFile = async id => {
+  const f = state.files.find(x => x.id === id);
+  const next = prompt("重命名文件", f ? f.name : "");
+  if (!next) return;
+  await api("/api/files/rename", { method: "POST", body: JSON.stringify({ id, name: next }) });
+  toast("已重命名"); await refreshState(true);
+};
+window.delFile = async id => {
+  const f = state.files.find(x => x.id === id);
+  if (!confirm(`确认永久删除「${f ? f.name : ""}」？`)) return;
+  await api("/api/files/delete", { method: "POST", body: JSON.stringify({ id }) });
+  toast("已删除"); await refreshState(true);
+};
+
+// Sync & Settings
+let syncInputsDirty = false;
+document.getElementById("input-dev-name").oninput = () => syncInputsDirty = true;
+document.getElementById("input-sync-pass").oninput = () => syncInputsDirty = true;
+document.getElementById("btn-toggle-pass").onclick = () => {
+  const inp = document.getElementById("input-sync-pass");
+  inp.type = inp.type === "password" ? "text" : "password";
+  document.getElementById("btn-toggle-pass").textContent = inp.type === "password" ? "显示" : "隐藏";
+};
+document.getElementById("btn-rand-pass").onclick = async () => {
+  const res = await api("/api/sync/random-passphrase");
+  const inp = document.getElementById("input-sync-pass");
+  inp.value = res.passphrase; inp.type = "text"; syncInputsDirty = true;
+};
+
+async function saveSyncSettings(enabled) {
+  const passphrase = document.getElementById("input-sync-pass").value.trim();
+  const deviceName = document.getElementById("input-dev-name").value.trim();
+  if (enabled && passphrase.length < 4) { toast("同步口令至少 4 位"); document.getElementById("chk-sync").checked = false; return; }
+  await api("/api/settings", { method: "POST", body: JSON.stringify({ syncEnabled: enabled, syncPassphrase: passphrase, deviceName }) });
+  syncInputsDirty = false; toast(enabled ? "局域网同步已启用" : "局域网同步已关闭"); await refreshState(true);
+}
+document.getElementById("chk-sync").onchange = e => saveSyncSettings(e.target.checked);
+document.getElementById("btn-save-sync").onclick = () => saveSyncSettings(true);
+document.getElementById("btn-trigger-sync").onclick = async () => { await api("/api/sync/trigger", { method: "POST" }); toast("正在同步..."); };
+
+document.getElementById("set-default-save").onchange = async e => {
+  await api("/api/settings", { method: "POST", body: JSON.stringify({ autoSaveEnabled: e.target.checked }) });
+  document.getElementById("chk-auto-save").checked = e.target.checked; updateSaveModeUI();
+};
+document.getElementById("set-clear-exit").onchange = async e => {
+  await api("/api/settings", { method: "POST", body: JSON.stringify({ clearClipboardOnExit: e.target.checked }) });
+};
+document.getElementById("set-mask-history").onchange = async e => {
+  await api("/api/settings", { method: "POST", body: JSON.stringify({ maskPasswordsInHistory: e.target.checked }) });
+  await refreshState(true);
+};
+document.querySelectorAll("#clip-timeout-chips .chip").forEach(btn => {
+  btn.onclick = async () => {
+    await api("/api/settings", { method: "POST", body: JSON.stringify({ clipboardAutoClearSeconds: Number(btn.dataset.sec) }) });
+    await refreshState(true);
+  };
+});
+document.getElementById("btn-quit").onclick = async () => { await api("/api/quit", { method: "POST" }); window.close(); };
+
+function renderSyncAndSettings() {
+  const s = state.settings;
+  const st = state.syncStatus;
+  document.getElementById("chk-sync").checked = !!s.syncEnabled;
+  if (!syncInputsDirty) {
+    document.getElementById("input-dev-name").value = s.deviceName || "";
+    document.getElementById("input-sync-pass").value = s.syncPassphrase || "";
+  }
+  document.getElementById("set-default-save").checked = !!s.autoSaveEnabled;
+  document.getElementById("set-clear-exit").checked = !!s.clearClipboardOnExit;
+  document.getElementById("set-mask-history").checked = !!s.maskPasswordsInHistory;
+  document.querySelectorAll("#clip-timeout-chips .chip").forEach(b => b.classList.toggle("on", Number(b.dataset.sec) === s.clipboardAutoClearSeconds));
+
+  const statusBox = document.getElementById("sync-status-box");
+  const peersBox = document.getElementById("peers-list");
+  if (!st.running) { statusBox.textContent = "未开启"; peersBox.innerHTML = ""; return; }
+  statusBox.innerHTML = `本机 ${escapeHtml(st.localLanIp || "未连局域网")}:${st.listenPort} · 组 ${escapeHtml((st.groupId || "").slice(0, 8))}` +
+    (st.lastSyncSummary ? ` · <span style="color:var(--green)">${escapeHtml(st.lastSyncSummary)}</span>` : "");
+  const peers = st.peers || [];
+  if (!peers.length) peersBox.innerHTML = `<div class="muted">等待同局域网设备上线...</div>`;
+  else peersBox.innerHTML = peers.map(p => `<div class="row" style="padding:4px 0;"><span class="peer-dot"></span><span>${p.platform === "android" ? "📱" : "💻"} ${escapeHtml(p.deviceName)} (${escapeHtml(p.hostAddress)})</span></div>`).join("");
+}
+
+let lastHash = "";
+async function refreshState(force = false) {
+  try {
+    const next = await api("/api/state");
+    const hashChanged = next.stateHash !== lastHash;
+    state = next; lastHash = next.stateHash;
+
+    if (!configLoaded && state.settings.defaultLength) {
+      configLoaded = true;
+      config = {
+        length: state.settings.defaultLength,
+        includeUppercase: state.settings.includeUppercase,
+        includeLowercase: state.settings.includeLowercase,
+        includeDigits: state.settings.includeDigits,
+        includeSymbols: state.settings.includeSymbols,
+        excludeAmbiguous: state.settings.excludeAmbiguous,
+      };
+      document.getElementById("chk-auto-save").checked = !!state.settings.autoSaveEnabled;
+      syncConfigUI(); updateSaveModeUI();
+    }
+
+    document.getElementById("badge-vault").textContent = state.records.length + state.files.length;
+    document.getElementById("seg-pwd").textContent = `密码 (${state.records.length})`;
+    document.getElementById("seg-file").textContent = `文件 (${state.files.length})`;
+    document.getElementById("btn-clear-all").style.display = (vaultCategory === "pwd" && state.records.length > 0) ? "inline-block" : "none";
+    document.getElementById("badge-peer").textContent = (state.syncStatus.peers || []).length;
+
+    const banner = document.getElementById("clip-banner");
+    if (state.clipboardRemaining != null) {
+      banner.classList.add("show");
+      document.getElementById("clip-banner-text").textContent = `剪贴板 ${state.clipboardRemaining} 秒后自动清空`;
+    } else banner.classList.remove("show");
+
+    if (force || hashChanged) { renderRecords(); renderFiles(); }
+    renderSyncAndSettings();
+  } catch {}
+}
+
+refreshState(true);
+setInterval(() => refreshState(false), 1200);
+</script>
+</body>
+</html>

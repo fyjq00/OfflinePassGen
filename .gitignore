@@ -1,0 +1,24 @@
+# Android / Gradle
+.gradle/
+.kotlin/
+.idea/
+*.iml
+local.properties
+**/build/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.keystore
+*.jks
+
+# Windows / Go build outputs & local vaults
+*.exe
+*.zip
+*.enc
+*.dpapi
+*.tmp
+
+# OS junk
+.DS_Store
+Thumbs.db
