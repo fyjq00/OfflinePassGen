@@ -2,10 +2,12 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"net"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestPasswordGenerator(t *testing.T) {
@@ -143,4 +145,84 @@ func TestCrossPlatformCryptoVector(t *testing.T) {
 	if gid != wantGID {
 		t.Fatalf("cross-platform groupId mismatch: got %s, want %s", gid, wantGID)
 	}
+}
+
+func TestSyncEnvelopeNeverEmitsNull(t *testing.T) {
+	samples := []SyncEnvelope{
+		{Kind: "HELLO", DeviceID: "d1", DeviceName: "PC", Platform: "windows", OK: true},
+		{Kind: "DIFF", DeviceID: "d1", DeviceName: "PC", Platform: "windows", OK: true},
+		{Kind: "PUSH", OK: true},
+		{Kind: "DONE", OK: true},
+	}
+	for _, env := range samples {
+		raw, err := json.Marshal(env)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Contains(raw, []byte("null")) {
+			t.Fatalf("SyncEnvelope %s emitted JSON null (breaks kotlinx.serialization): %s", env.Kind, string(raw))
+		}
+	}
+}
+
+func TestLiveGoPeerServer(t *testing.T) {
+	portStr := os.Getenv("INTEROP_PORT")
+	if portStr == "" {
+		t.Skip("set INTEROP_PORT to run live Kotlin-Go interop server")
+	}
+	var port int
+	for _, c := range portStr {
+		port = port*10 + int(c-'0')
+	}
+	dir := t.TempDir()
+	key, err := LoadOrCreateMasterKey(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo, err := NewLocalRepository(dir, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = repo.ImportFile("from_windows.txt", "text/plain", []byte("WINDOWS-TO-ANDROID-FILE-2026"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = repo.SaveRecord(PasswordRecord{
+		ID: "win-rec-1", Password: "Win#Pass888!", Label: "来自Windows",
+		CreatedAtMillis: 6000, UpdatedAtMillis: 6000, Length: 12, EntropyBits: 75, CharsetSummary: "大写·小写·数字·符号",
+	})
+
+	eng := NewP2pSyncEngine(repo, "windows", 0, port)
+	defer eng.Stop()
+	eng.Reconfigure(true, "INTEROP-SECRET-2026", "win-interop", "WinTest")
+
+	readyFile := os.Getenv("INTEROP_READY_FILE")
+	if readyFile != "" {
+		_ = os.WriteFile(readyFile, []byte("ready"), 0644)
+	}
+
+	// Wait up to 60s for Kotlin peer to sync and push Android password + file
+	for i := 0; i < 600; i++ {
+		recs := repo.VisibleRecords()
+		files := repo.VisibleFiles()
+		hasAndRec := false
+		for _, r := range recs {
+			if r.ID == "and-rec-1" && r.Password == "And#Pass999!" {
+				hasAndRec = true
+			}
+		}
+		hasAndFile := false
+		for _, f := range files {
+			if f.Name == "from_android.txt" {
+				if data, _, err := repo.ReadFileBytes(f.ID); err == nil && string(data) == "ANDROID-TO-WINDOWS-FILE-2026" {
+					hasAndFile = true
+				}
+			}
+		}
+		if hasAndRec && hasAndFile {
+			return
+		}
+		<-time.After(100 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for Kotlin peer to sync; records=%d files=%d", len(repo.VisibleRecords()), len(repo.VisibleFiles()))
 }

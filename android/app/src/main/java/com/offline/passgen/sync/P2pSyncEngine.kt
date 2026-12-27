@@ -53,6 +53,7 @@ class P2pSyncEngine(
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
+        coerceInputValues = true
     }
 
     private val _status = MutableStateFlow(SyncStatusState())
@@ -536,7 +537,10 @@ class P2pSyncEngine(
                 }
                 ackOk
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            _status.value = _status.value.copy(
+                lastSyncSummary = "同步失败：${e.javaClass.simpleName}",
+            )
             false
         } finally {
             _status.value = _status.value.copy(syncingNow = false)

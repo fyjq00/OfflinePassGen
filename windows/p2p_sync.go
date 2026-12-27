@@ -46,16 +46,16 @@ type FileSummary struct {
 
 type SyncEnvelope struct {
 	Kind            string            `json:"kind"`
-	DeviceID        string            `json:"deviceId"`
-	DeviceName      string            `json:"deviceName"`
-	Platform        string            `json:"platform"`
-	Passwords       []PasswordSummary `json:"passwords"`
-	Files           []FileSummary     `json:"files"`
-	PushPasswords   []PasswordRecord  `json:"pushPasswords"`
-	PushFiles       []VaultFileRecord `json:"pushFiles"`
-	WantPasswordIDs []string          `json:"wantPasswordIds"`
-	WantFileIDs     []string          `json:"wantFileIds"`
-	WantFileBlobIDs []string          `json:"wantFileBlobIds"`
+	DeviceID        string            `json:"deviceId,omitempty"`
+	DeviceName      string            `json:"deviceName,omitempty"`
+	Platform        string            `json:"platform,omitempty"`
+	Passwords       []PasswordSummary `json:"passwords,omitempty"`
+	Files           []FileSummary     `json:"files,omitempty"`
+	PushPasswords   []PasswordRecord  `json:"pushPasswords,omitempty"`
+	PushFiles       []VaultFileRecord `json:"pushFiles,omitempty"`
+	WantPasswordIDs []string          `json:"wantPasswordIds,omitempty"`
+	WantFileIDs     []string          `json:"wantFileIds,omitempty"`
+	WantFileBlobIDs []string          `json:"wantFileBlobIds,omitempty"`
 	BlobCount       int               `json:"blobCount"`
 	OK              bool              `json:"ok"`
 }
@@ -647,9 +647,16 @@ func (e *P2pSyncEngine) SyncWithPeer(peer PeerInfo) bool {
 		e.mu.Unlock()
 	}()
 
+	recordErr := func(reason string) bool {
+		e.mu.Lock()
+		e.lastSummary = "同步失败：" + reason
+		e.mu.Unlock()
+		return false
+	}
+
 	conn, err := net.DialTimeout("tcp4", fmt.Sprintf("%s:%d", peer.HostAddress, peer.TCPPort), 5*time.Second)
 	if err != nil {
-		return false
+		return recordErr("无法连接对方设备 (" + err.Error() + ")")
 	}
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
@@ -682,26 +689,26 @@ func (e *P2pSyncEngine) SyncWithPeer(peer PeerInfo) bool {
 	}
 	helloJSON, _ := json.Marshal(hello)
 	if err := WriteEncryptedFrame(w, key, frameTypeJSON, helloJSON); err != nil {
-		return false
+		return recordErr("发送握手失败")
 	}
 	if err := w.Flush(); err != nil {
-		return false
+		return recordErr("发送握手超时")
 	}
 
 	// Receive DIFF + server blobs
 	ft, diffBody, err := ReadEncryptedFrame(r, key)
 	if err != nil || ft != frameTypeJSON {
-		return false
+		return recordErr("口令不匹配或对方断开连接")
 	}
 	var diffEnv SyncEnvelope
 	if json.Unmarshal(diffBody, &diffEnv) != nil || diffEnv.Kind != "DIFF" {
-		return false
+		return recordErr("协议解析失败")
 	}
 	serverBlobs := make(map[string][]byte, diffEnv.BlobCount)
 	for i := 0; i < diffEnv.BlobCount; i++ {
 		bt, bBody, err := ReadEncryptedFrame(r, key)
 		if err != nil {
-			return false
+			return recordErr("接收加密文件中断")
 		}
 		if bt == frameTypeFileBlob {
 			if fid, fbytes, err := DecodeFileBlobBody(bBody); err == nil {
@@ -756,26 +763,26 @@ func (e *P2pSyncEngine) SyncWithPeer(peer PeerInfo) bool {
 	}
 	pushJSON, _ := json.Marshal(pushEnv)
 	if err := WriteEncryptedFrame(w, key, frameTypeJSON, pushJSON); err != nil {
-		return false
+		return recordErr("推送数据失败")
 	}
 	for _, b := range blobsToPush {
 		if err := WriteEncryptedFrame(w, key, frameTypeFileBlob, EncodeFileBlobBody(b.id, b.bytes)); err != nil {
-			return false
+			return recordErr("推送文件失败")
 		}
 	}
 	if err := w.Flush(); err != nil {
-		return false
+		return recordErr("推送超时")
 	}
 
 	merged, _ := e.repo.MergeFromPeer(diffEnv.PushPasswords, diffEnv.PushFiles, serverBlobs)
 
 	ft, doneBody, err := ReadEncryptedFrame(r, key)
 	if err != nil || ft != frameTypeJSON {
-		return false
+		return recordErr("等待确认中断")
 	}
 	var doneEnv SyncEnvelope
 	if json.Unmarshal(doneBody, &doneEnv) != nil || doneEnv.Kind != "DONE" {
-		return false
+		return recordErr("确认帧异常")
 	}
 
 	label := diffEnv.DeviceName

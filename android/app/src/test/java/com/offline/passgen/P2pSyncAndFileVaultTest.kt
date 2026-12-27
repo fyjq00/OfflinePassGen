@@ -154,8 +154,43 @@ class P2pSyncAndFileVaultTest {
         val key = SyncCrypto.deriveSyncKey("TEST-SYNC-1234")
         assertEquals(32, key.size)
         val groupId = SyncCrypto.computeGroupId(key)
-        assertEquals(16, groupId.length)
-        // Re-deriving produces identical bytes
+        assertEquals("2dc9bb368ff3d6f0", groupId)
         assertArrayEquals(key, SyncCrypto.deriveSyncKey("TEST-SYNC-1234"))
+    }
+
+    @Test
+    fun `live interop sync with external Go peer when configured`() = runBlocking {
+        val portStr = System.getenv("GO_PEER_PORT") ?: return@runBlocking
+        val goPort = portStr.toInt()
+        val dir = tempFolder.newFolder("kotlin_interop")
+        val repo = LocalEncryptedRepository(dir, JvmAesGcmCipher(), Dispatchers.IO, "AndroidTest")
+        repo.initialize()
+
+        val androidFileBytes = "ANDROID-TO-WINDOWS-FILE-2026".encodeToByteArray()
+        repo.importFile("from_android.txt", "text/plain", androidFileBytes)
+        repo.saveRecord(
+            PasswordRecord("and-rec-1", "And#Pass999!", "来自安卓", 5_000L, 5_000L, 12, 75.0, "大写·小写·数字·符号"),
+        )
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val engine = P2pSyncEngine(null, repo, scope, "android", discoveryPort = 0, preferredTcpPort = 0)
+        try {
+            engine.reconfigure(true, "INTEROP-SECRET-2026", "android-interop", "AndroidTest")
+            val ok = engine.syncWithAddress("127.0.0.1", goPort)
+            assertTrue("Live Kotlin <-> Go TCP sync failed: ${engine.status.value.lastSyncSummary}", ok)
+            assertTrue(
+                "Expected Windows password synced into Android",
+                repo.records.value.any { it.id == "win-rec-1" && it.password == "Win#Pass888!" },
+            )
+            assertTrue(
+                "Expected Windows file synced into Android",
+                repo.files.value.any { it.name == "from_windows.txt" },
+            )
+            val winFile = repo.files.value.first { it.name == "from_windows.txt" }
+            assertEquals("WINDOWS-TO-ANDROID-FILE-2026", repo.readFileBytes(winFile.id)?.decodeToString())
+        } finally {
+            engine.stop()
+            scope.cancel()
+        }
     }
 }
